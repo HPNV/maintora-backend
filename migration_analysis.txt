@@ -1,0 +1,276 @@
+Migration Analysis for Maintora Backend
+=======================================
+
+Overview
+--------
+This document analyzes the three migration files in the Maintora backend project:
+1. 000_init_schema.up.sql - Base schema creation
+2. 001_add_missing_columns.up.sql - Adding missing columns and indexes
+3. 002_complete_schema_migration.up.sql - Final alignment with target schema
+
+The target schema is defined in database_schema.sql.
+
+Migration 000: Base Schema Creation
+----------------------------------
+The initial migration creates the complete foundation schema:
+
+**Enums Created:**
+- user_role (ADMIN, EMPLOYEE)
+- user_status (ACTIVE, INACTIVE)
+- employee_status (ACTIVE, LEAVE, INACTIVE)
+- asset_status (ACTIVE, UNDER_MAINTENANCE, BROKEN, RETIRED)
+- asset_health (EXCELLENT, GOOD, WARNING, CRITICAL)
+- priority (LOW, MEDIUM, HIGH, CRITICAL)
+- frequency (DAILY, WEEKLY, MONTHLY, QUARTERLY, YEARLY)
+- work_order_status (SCHEDULED, IN_PROGRESS, WAITING_VERIFICATION, REVISION_REQUIRED, COMPLETED, CANCELLED)
+- checklist_status (PASSED, FAILED, NOT_APPLICABLE)
+- maintenance_result (PASSED, FAILED, REPAIR_REQUIRED)
+
+**Core Tables Created:**
+1. companies - Company information with subscription details
+2. users - System users with authentication fields
+3. employees - Employee records linked to users and companies
+4. asset_categories - Categorization of assets
+5. asset_locations - Physical locations of assets
+6. assets - Physical assets with maintenance tracking
+7. maintenance_schedule_templates - Templates for recurring maintenance
+8. checklist_templates - Checklists for maintenance procedures
+9. maintenance_schedules - Scheduled maintenance instances
+10. work_orders - Maintenance work requests and tracking
+11. checklist_results - Results from checklist executions
+12. attachments - File attachments for various entities
+13. comments - Discussion comments on work orders
+14. notifications - System notifications to users
+15. activity_logs - Audit trail of system activities
+16. maintenance_history - Historical record of completed maintenance
+
+**Key Features:**
+- UUID primary keys with uuid_generate_v4() default
+- Soft delete pattern with deleted_at timestamp
+- Created_at/updated_at timestamps on all tables
+- Appropriate foreign key relationships with RESTRICT/SET NULL actions
+- Comprehensive indexing for query performance
+- Unique constraints where applicable (company-scoped uniqueness)
+
+Migration 001: Adding Missing Columns
+------------------------------------
+This migration adds columns that were missing from the initial schema to align with Go models:
+
+**Users Table:**
+- failed_login_attempts INTEGER (default 0)
+- locked_at TIMESTAMPTZ
+- password_changed_at TIMESTAMPTZ (default NOW())
+- Added index: idx_users_company_id_status
+
+**Employees Table:**
+- emergency_contact_name VARCHAR(255)
+- emergency_contact_phone VARCHAR(50)
+- Dropped unique constraint uq_employees_company_id_status
+- Added unique constraint uq_employees_company_employee_code
+
+**Asset Categories:**
+- parent_category_id UUID (self-referential foreign key)
+
+**Asset Locations:**
+- latitude DECIMAL(10, 8)
+- longitude DECIMAL(11, 8)
+
+**Assets:**
+- asset_tag VARCHAR(100)
+- expected_life_years INTEGER
+- qr_code_data TEXT
+- last_maintenance_date TIMESTAMPTZ
+- next_maintenance_date TIMESTAMPTZ
+
+**Maintenance Schedule Templates:**
+- is_active BOOLEAN (default TRUE)
+- Added unique constraint uq_maintenance_schedule_templates_company_name
+
+**Checklist Templates:**
+- required_photo BOOLEAN (default FALSE)
+- is_critical BOOLEAN (default FALSE)
+
+**Maintenance Schedules:**
+- maintenance_template_id UUID (migrated from template_id)
+- assigned_employee_id UUID
+- start_date TIMESTAMPTZ (default NOW())
+- end_date TIMESTAMPTZ
+- last_completed TIMESTAMPTZ
+- repetition_count INTEGER (default 0)
+- max_repetitions INTEGER
+- is_active BOOLEAN (default TRUE)
+- Dropped legacy columns: template_id, name, description, frequency, last_performed_at, estimated_duration_minutes, priority
+- Added indexes for new columns
+
+**Work Orders:**
+- created_by_id UUID
+- verified_at TIMESTAMPTZ
+- verified_by_id UUID
+- actual_duration_minutes INTEGER
+- parts_cost DECIMAL(15,2) (default 0)
+- labor_cost DECIMAL(15,2) (default 0)
+- total_cost DECIMAL(15,2) (default 0)
+- resolution_notes TEXT
+- recurrence_reason VARCHAR(255)
+- Dropped notes column
+- Reset estimated_duration_minutes default to 0
+- Added indexes for new columns
+
+**Checklist Results:**
+- photo_url TEXT
+- measured_value DECIMAL(10,2)
+- expected_value DECIMAL(10,2)
+- tolerance_percent DECIMAL(5,2)
+- deleted_at TIMESTAMPTZ
+- Added indexes for new columns
+
+**Maintenance History:**
+- completed_at TIMESTAMPTZ (default NOW())
+- parts_used TEXT
+- parts_cost DECIMAL(15,2) (default 0)
+- labor_cost DECIMAL(15,2) (default 0)
+- total_cost DECIMAL(15,2)
+- deleted_at TIMESTAMPTZ
+- Dropped columns: duration_minutes, maintenance_type, description, parts_replaced, cost, performed_by
+- Made work_order_id, employee_id, asset_id NOT NULL
+- Added indexes for new columns
+
+**Comments:**
+- user_id UUID (migrated from author_id)
+- parent_comment_id UUID (self-referential for threaded comments)
+- is_internal BOOLEAN (default FALSE)
+- Dropped author_id column
+- Renamed content column to message
+- Dropped company_id column
+- Added indexes for new columns
+
+**Attachments (Polymorphic):**
+- entity_type VARCHAR(50) (default 'work_order')
+- entity_id UUID (default nil UUID)
+- storage_url TEXT
+- mime_type VARCHAR(100)
+- file_size BIGINT
+- description TEXT
+- is_public BOOLEAN (default FALSE)
+- Migrated data from work_order_id to entity_* columns
+- Renamed file_url to storage_url
+- Renamed file_type to mime_type
+- Renamed uploaded_by to uploaded_by_id
+- Dropped work_order_id, file_url, file_type, uploaded_by columns
+- Added indexes for new columns
+
+**Notifications:**
+- priority priority (default 'MEDIUM')
+- related_entity_type VARCHAR(50)
+- related_entity_id UUID
+- action_url TEXT
+- expires_at TIMESTAMPTZ
+- read_at TIMESTAMPTZ
+- Renamed type column to notification_type
+- Added indexes for new columns
+
+**Activity Logs:**
+- change_description TEXT
+- session_id VARCHAR(255)
+- deleted_at TIMESTAMPTZ
+- Added new_data TEXT column (migrated from details)
+- Added old_data TEXT column
+- Added entity_type VARCHAR(50) column
+- Added entity_id UUID column
+- Dropped details column
+- Added indexes for new columns
+
+**Triggers:**
+- Added update_updated_at_column() function
+- Created triggers for all tables to automatically update updated_at column
+
+Migration 002: Complete Schema Alignment
+-------------------------------------
+This migration makes final adjustments to match the target database_schema.sql exactly:
+
+**Checklist Templates:**
+- Renamed schedule_template_id to maintenance_template_id
+- Updated foreign key to reference maintenance_schedule_templates
+
+**Work Orders:**
+- Handle verified_by column migration:
+  * If both verified_by (from 000) and verified_by_id (from 001) exist:
+    - Copy data from verified_by to verified_by_id where verified_by_id is NULL
+    - Drop verified_by column
+  * If only verified_by exists:
+    - Rename to verified_by_id
+  * Add foreign key constraint fk_work_orders_verified_by_id referencing employees(id)
+- Remove DEFAULT 'PASSED' from checklist_results.status column
+
+**Index Recreation:**
+- Recreates all indexes to ensure they match the target schema exactly
+- Some indexes were recreated to ensure proper ordering and uniqueness constraints
+
+Comparison with Target Schema (database_schema.sql)
+--------------------------------------------------
+After analyzing all three migrations against the target schema, here are the key observations:
+
+**Alignment Status:**
+1. **Enums**: All match exactly between migrations and target schema
+2. **Tables**: All core tables exist with correct names and basic structure
+3. **Columns**: Most columns align, but there are some discrepancies:
+
+**Discrepancies Found:**
+
+**Users Table:**
+- Migration 000/001/002: Does NOT include employee_id column
+- Target schema: HAS employee_id UUID REFERENCES employees(id) ON DELETE SET NULL
+- **MISSING**: employee_id column in users table
+
+**Employees Table:**
+- Migration 000/001/002: Includes user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+- Target schema: Matches exactly
+- **Status**: CORRECT
+
+**Work Orders Table:**
+- Migration 000/001/002: Has verified_by_id UUID (references employees)
+- Target schema: Has verified_by UUID REFERENCES employees(id) ON DELETE SET NULL
+- **ISSUE**: Column name mismatch (verified_by_id vs verified_by) and missing ON DELETE SET NULL
+- Migration 002 attempts to fix this but may not fully match target
+
+**Notifications Table:**
+- Migration 000/001/002: Has type column renamed to notification_type
+- Target schema: Has type VARCHAR(50) NOT NULL (not notification_type)
+- **ISSUE**: Column name mismatch (notification_type vs type)
+
+**Activity Logs Table:**
+- Migration 000/001/002: Uses old_data TEXT, new_data TEXT columns
+- Target schema: Uses old_data JSONB, new_data JSONB columns
+- **ISSUE**: Data type mismatch (TEXT vs JSONB)
+
+**Maintenance History Table:**
+- Migration 000/001/002: Has result maintenance_result NOT NULL
+- Target schema: Has result maintenance_result NOT NULL
+- **Status**: CORRECT (enums match)
+- Migration 000/001/002: Missing duration_minutes column with CHECK constraint
+- Target schema: HAS duration_minutes INTEGER NOT NULL CHECK (duration_minutes >= 0)
+- **MISSING**: duration_minutes column with check constraint
+
+**Indexes:**
+- Most indexes match or are recreated in migration 002
+- Some target schema indexes have slightly different names or columns
+- Migration 002 recreates many indexes to match target
+
+**Triggers:**
+- Migration 000/001/002: Implements update_updated_at_column() trigger
+- Target schema: Has identical trigger implementation
+- **Status**: ESSENTIALLY MATCHES (minor differences in implementation approach)
+
+**Recommendations for Consolidation:**
+1. Create a single consolidated migration that combines all three migrations
+2. Ensure the final schema exactly matches database_schema.sql
+3. Fix the identified discrepancies:
+   - Add employee_id column to users table
+   - Fix verified_by column in work_orders (name and foreign key)
+   - Fix type column in notifications (should be 'type' not 'notification_type')
+   - Change activity_logs old_data/new_data from TEXT to JSONB
+   - Add duration_minutes column to maintenance_history with check constraint
+4. Ensure all indexes exactly match those in database_schema.sql
+5. Ensure triggers exactly match those in database_schema.sql
+
+The consolidation should result in a single migration file (001_init_schema.up.sql) that creates the exact schema defined in database_schema.sql, making the migration history cleaner and easier to maintain.
