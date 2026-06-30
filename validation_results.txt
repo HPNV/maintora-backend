@@ -1,0 +1,18 @@
+=== VALIDATION RESULTS ===
+
+Comparing consolidated migration with target schema:
+
+CREATE TABLE count:
+  Target schema (database_schema.sql): 17
+  Consolidated migration (001_init_schema_complete.up.sql): 17
+
+CREATE INDEX count:
+  Target schema: 88
+  Consolidated migration: 88
+
+CREATE TYPE count:
+  Target schema: 10
+  Consolidated migration: 10
+
+DIFF CHECK:
+  Files are identical ✓
