@@ -1,46 +1,46 @@
 -- Enable UUID extension
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION   "uuid-ossp";
 
 -- ===========================================
 -- ENUM TYPES
 -- ===========================================
 
 -- User Role
-CREATE TYPE user_role AS ENUM ('ADMIN', 'EMPLOYEE');
+CREATE TYPE   user_role AS ENUM ('ADMIN', 'EMPLOYEE');
 
 -- User Status
-CREATE TYPE user_status AS ENUM ('ACTIVE', 'INACTIVE');
+CREATE TYPE   user_status AS ENUM ('ACTIVE', 'INACTIVE');
 
 -- Employee Status
-CREATE TYPE employee_status AS ENUM ('ACTIVE', 'LEAVE', 'INACTIVE');
+CREATE TYPE   employee_status AS ENUM ('ACTIVE', 'LEAVE', 'INACTIVE');
 
 -- Asset Status
-CREATE TYPE asset_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'BROKEN', 'RETIRED');
+CREATE TYPE   asset_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'BROKEN', 'RETIRED');
 
 -- Asset Health
-CREATE TYPE asset_health AS ENUM ('EXCELLENT', 'GOOD', 'WARNING', 'CRITICAL');
+CREATE TYPE   asset_health AS ENUM ('EXCELLENT', 'GOOD', 'WARNING', 'CRITICAL');
 
 -- Priority
-CREATE TYPE priority AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL');
+CREATE TYPE   priority AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL');
 
 -- Frequency
-CREATE TYPE frequency AS ENUM ('DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY');
+CREATE TYPE   frequency AS ENUM ('DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY');
 
 -- Work Order Status
-CREATE TYPE work_order_status AS ENUM ('SCHEDULED', 'IN_PROGRESS', 'WAITING_VERIFICATION', 'REVISION_REQUIRED', 'COMPLETED', 'CANCELLED');
+CREATE TYPE   work_order_status AS ENUM ('SCHEDULED', 'IN_PROGRESS', 'WAITING_VERIFICATION', 'REVISION_REQUIRED', 'COMPLETED', 'CANCELLED');
 
 -- Checklist Status
-CREATE TYPE checklist_status AS ENUM ('PASSED', 'FAILED', 'NOT_APPLICABLE');
+CREATE TYPE   checklist_status AS ENUM ('PASSED', 'FAILED', 'NOT_APPLICABLE');
 
 -- Maintenance Result
-CREATE TYPE maintenance_result AS ENUM ('PASSED', 'FAILED', 'REPAIR_REQUIRED');
+CREATE TYPE   maintenance_result AS ENUM ('PASSED', 'FAILED', 'REPAIR_REQUIRED');
 
 -- ===========================================
 -- TABLES
 -- ===========================================
 
 -- Companies
-CREATE TABLE companies (
+CREATE TABLE   companies (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     name VARCHAR(255) NOT NULL,
     logo_url TEXT,
@@ -61,10 +61,9 @@ CREATE INDEX idx_companies_subscription_status ON companies(subscription_status)
 CREATE INDEX idx_companies_deleted_at ON companies(deleted_at) WHERE deleted_at IS NOT NULL;
 
 -- Users
-CREATE TABLE users (
+CREATE TABLE   users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     company_id UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
-    employee_id UUID REFERENCES employees(id) ON DELETE SET NULL,
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
@@ -412,43 +411,6 @@ CREATE INDEX idx_maintenance_history_performed_at ON maintenance_history(perform
 CREATE INDEX idx_maintenance_history_result ON maintenance_history(result);
 CREATE INDEX idx_maintenance_history_deleted_at ON maintenance_history(deleted_at) WHERE deleted_at IS NOT NULL;
 CREATE INDEX idx_maintenance_history_company_id_performed_at ON maintenance_history(company_id, performed_at) WHERE deleted_at IS NULL;
-
--- ===========================================
--- TRIGGERS FOR UPDATED_AT
--- ===========================================
-
--- Function to update updated_at column
-CREATE OR REPLACE FUNCTION update_updated_at_column()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ language 'plpgsql';
-
--- Apply trigger to all tables that have updated_at column
-DO $$
-DECLARE
-    tables TEXT[] := ARRAY[
-        'companies', 'users', 'employees', 'asset_categories', 'asset_locations',
-        'assets', 'maintenance_schedule_templates', 'checklist_templates',
-        'maintenance_schedules', 'work_orders', 'checklist_results', 'attachments',
-        'comments', 'notifications', 'activity_logs', 'maintenance_history'
-    ];
-    table_name TEXT;
-BEGIN
-    FOREACH table_name IN ARRAY tables
-    LOOP
-        EXECUTE format('
-            DROP TRIGGER IF EXISTS update_%I_updated_at ON %I;
-            CREATE TRIGGER update_%I_updated_at
-            BEFORE UPDATE ON %I
-            FOR EACH ROW
-            WHEN (OLD.* IS DISTINCT FROM NEW.*)
-            EXECUTE FUNCTION update_updated_at_column();
-        ', table_name, table_name, table_name, table_name);
-    END LOOP;
-END $$;
 
 -- ===========================================
 -- PARTITIONING STRATEGY (SUGGESTED FOR FUTURE)

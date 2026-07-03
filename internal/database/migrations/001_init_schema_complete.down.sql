@@ -1,6 +1,6 @@
 -- Drop the update_updated_at_column function (this is not dropped automatically by CASCADE)
 DROP FUNCTION IF EXISTS update_updated_at_column();
-
+DROP EXTENSION "uuid-ossp";
 -- Drop all tables in reverse order (due to foreign key constraints)
 -- Order is important to avoid foreign key constraint violations
 DROP TABLE IF EXISTS notifications CASCADE;
